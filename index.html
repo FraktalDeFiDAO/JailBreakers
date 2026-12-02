@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>City of Fortune — Core Loop Prototype</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #f2eadc;
+    --muted: #a9a69e;
+    --night: #171a1a;
+    --panel: #202424;
+    --panel-2: #292e2d;
+    --line: #424744;
+    --accent: #f08456;
+    --mint: #9ac6a4;
+    --gold: #e2bd6d;
+    --danger: #d97972;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --serif: Georgia, "Times New Roman", serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--night); color: var(--ink); font-family: "Trebuchet MS", Arial, sans-serif; }
+  button { color: inherit; font: inherit; }
+  .shell { max-width: 1440px; margin: 0 auto; padding: 22px 28px 32px; }
+  header { display: flex; justify-content: space-between; align-items: end; gap: 24px; border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+  .eyebrow, .label, .district-tag { font: 11px var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 5px 0 0; font: 42px/1 var(--serif); letter-spacing: -.04em; }
+  h1 span { color: var(--accent); }
+  .edition { color: var(--muted); font: 11px var(--mono); text-align: right; line-height: 1.7; }
+  .status-line { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 14px; gap: 14px; }
+  #turnStatus { color: var(--mint); font: 13px var(--mono); }
+  .objective { color: var(--muted); font-size: 12px; }
+  .layout { display: grid; grid-template-columns: minmax(480px, 1.35fr) minmax(310px, .8fr); gap: 18px; align-items: start; }
+  .board-wrap { background: #1d2120; border: 1px solid var(--line); padding: 14px; }
+  .board { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, minmax(114px, 1fr)); gap: 7px; aspect-ratio: 1 / 1; }
+  .tile { position: relative; min-width: 0; padding: 10px 9px 8px; border: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
+  .tile:hover, .tile:focus-visible { border-color: var(--ink); background: #303634; outline: none; }
+  .tile.current { box-shadow: inset 0 0 0 2px var(--accent); }
+  .tile.current.rival-here { box-shadow: inset 0 0 0 2px var(--danger); }
+  .tile .district-mark { position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+  .tile-name { font: 15px/1.12 var(--serif); max-width: 130px; }
+  .tile-meta { display: flex; justify-content: space-between; align-items: end; gap: 5px; color: var(--muted); font: 10px var(--mono); }
+  .owner { color: var(--mint); font-size: 9px; text-transform: uppercase; letter-spacing: .08em; }
+  .owner.rival { color: var(--danger); }
+  .tokens { display: flex; gap: 4px; min-height: 16px; margin-top: 5px; }
+  .token { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--night); background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .token.rival { background: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+  .tile.selected { background: #343936; border-color: var(--gold); }
+  .board-center { grid-row: 2 / 4; grid-column: 2 / 4; background: #242927; border: 1px solid #4e554f; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+  .center-top { display: flex; justify-content: space-between; align-items: start; }
+  .center-title { font: 30px/.95 var(--serif); max-width: 190px; }
+  .center-title em { color: var(--accent); font-style: normal; }
+  .round-stamp { border: 1px solid #5a6058; color: var(--gold); padding: 7px; font: 10px var(--mono); text-align: center; }
+  .district-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; }
+  .legend-row { display: flex; align-items: center; gap: 7px; color: #cbc7bc; font-size: 10px; }
+  .legend-dot { width: 8px; height: 8px; flex: none; }
+  .center-foot { color: var(--muted); font: 10px/1.5 var(--mono); border-top: 1px solid var(--line); padding-top: 9px; }
+  .side { display: grid; gap: 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); padding: 15px; }
+  .panel-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 13px; }
+  .panel-heading h2 { font: 19px var(--serif); margin: 0; }
+  .cash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cash-card { background: var(--panel-2); padding: 11px; }
+  .cash-card .amount { display: block; font: 25px var(--mono); margin-top: 6px; }
+  .cash-card.player .amount { color: var(--mint); }
+  .cash-card.rival .amount { color: var(--danger); }
+  .heat-row { display: flex; justify-content: space-between; align-items: center; padding-top: 11px; color: var(--muted); font-size: 12px; }
+  .heat-dots { color: var(--danger); letter-spacing: 3px; font-size: 14px; }
+  .property-info { min-height: 97px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .property-title { font: 21px var(--serif); margin: 4px 0 6px; }
+  .property-copy { color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .btn { border: 1px solid #666a60; background: #303634; min-height: 43px; padding: 9px 12px; cursor: pointer; text-align: left; transition: background .15s, border-color .15s; }
+  .btn:hover:not(:disabled), .btn:focus-visible { background: #3b423e; border-color: var(--ink); outline: none; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #201b18; font-weight: 700; }
+  .btn.primary:hover:not(:disabled) { background: #ff9a6d; }
+  .btn:disabled { opacity: .42; cursor: not-allowed; }
+  .btn small { display: block; font: 10px var(--mono); opacity: .8; margin-top: 3px; }
+  .turn-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .job-list { display: grid; gap: 6px; }
+  .job-btn { display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 1px solid var(--line); background: #252a28; padding: 9px 10px; cursor: pointer; font-size: 12px; }
+  .job-btn:hover:not(:disabled), .job-btn:focus-visible { border-color: var(--gold); outline: none; }
+  .job-btn span:last-child { color: var(--gold); white-space: nowrap; font: 10px var(--mono); }
+  .job-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .log { max-height: 142px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .log-entry { color: #c5c2b8; font-size: 11px; line-height: 1.4; border-bottom: 1px solid #343a37; padding-bottom: 7px; }
+  .log-entry:first-child { color: var(--ink); }
+  .footer-note { color: #8d9189; text-align: center; font: 10px var(--mono); padding: 17px 0 0; }
+  .toast { min-height: 17px; margin-top: 8px; color: var(--gold); font: 11px var(--mono); }
+  .help-btn { margin-top: 9px; border: 1px solid #666a60; background: transparent; color: var(--ink); padding: 7px 10px; font: 10px var(--mono); letter-spacing: .08em; cursor: pointer; }
+  .help-btn:hover, .help-btn:focus-visible { border-color: var(--gold); outline: none; }
+  .guide-card { position: sticky; top: 10px; z-index: 10; border-color: #796c4d; background: #282821; }
+  .guide-card[hidden] { display: none !important; }
+  .guide-count { color: var(--gold); font: 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .guide-card h2 { margin: 7px 0 8px; font: 22px/1.1 var(--serif); }
+  .guide-body { margin: 0; color: #ded9ce; font-size: 12px; line-height: 1.5; }
+  .guide-tip { margin-top: 10px; border-top: 1px solid #4d4a3d; padding-top: 8px; color: var(--mint); font: 10px/1.45 var(--mono); }
+  .guide-controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .guide-controls button { min-height: 40px; border: 1px solid #666a60; background: #303634; padding: 8px 11px; cursor: pointer; }
+  .guide-controls .guide-action { background: var(--accent); border-color: var(--accent); color: #201b18; font-weight: 700; }
+  .guide-controls .guide-skip { border: 0; background: transparent; color: var(--muted); }
+  .guide-target { position: relative !important; z-index: 5 !important; outline: 3px solid var(--gold) !important; outline-offset: 3px; box-shadow: 0 0 0 7px rgb(226 189 109 / 24%) !important; animation: target-pulse 1.2s ease-in-out infinite alternate; }
+  .result-dialog { width: min(520px, calc(100% - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 28px; overflow: auto; border: 1px solid var(--gold); background: #242927; color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / 55%); }
+  .result-dialog::backdrop { background: rgb(10 12 12 / 82%); backdrop-filter: blur(4px); }
+  .result-dialog.defeat { border-color: var(--danger); }
+  .result-kicker { color: var(--gold); font: 11px var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+  .result-dialog.defeat .result-kicker { color: var(--danger); }
+  .result-dialog h2 { margin: 10px 0 12px; font: 38px/1.05 var(--serif); letter-spacing: -.03em; }
+  .result-body { margin: 0; color: #ded9ce; font-size: 14px; line-height: 1.6; }
+  .result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 22px 0; }
+  .result-stat { padding: 12px; background: var(--panel-2); }
+  .result-stat strong { display: block; margin-top: 7px; color: var(--gold); font: 22px var(--mono); }
+  .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .result-actions form { margin: 0; }
+  .result-actions form .btn { width: 100%; height: 100%; }
+  @keyframes target-pulse { from { outline-color: #e2bd6d; } to { outline-color: #fff2b8; } }
+  @media (prefers-reduced-motion: reduce) { .guide-target { animation: none; } }
+  @media (max-width: 920px) {
+    .layout { grid-template-columns: 1fr; }
+    .board-wrap { order: 2; }
+    .board { grid-template-rows: repeat(4, minmax(100px, 1fr)); }
+    .side { order: 1; grid-template-columns: 1fr; }
+    .side .panel:last-child { grid-column: auto; }
+  }
+  @media (max-width: 600px) {
+    .shell { padding: 15px 12px 24px; }
+    header { align-items: start; }
+    h1 { font-size: 32px; }
+    .edition { font-size: 9px; }
+    .status-line { align-items: start; flex-direction: column; }
+    .board-wrap { padding: 7px; }
+    .board { gap: 4px; grid-template-rows: repeat(4, minmax(76px, 1fr)); }
+    .tile { padding: 8px 5px 6px; }
+    .tile-name { font-size: 12px; }
+    .tile-meta { font-size: 8px; }
+    .owner { font-size: 7px; }
+    .board-center { padding: 10px; }
+    .center-title { font-size: 21px; }
+    .round-stamp { padding: 4px; font-size: 8px; }
+    .legend-row { font-size: 8px; }
+    .center-foot { font-size: 8px; }
+    .side { grid-template-columns: 1fr; }
+    .side .panel:last-child { grid-column: auto; }
+    .result-dialog { padding: 22px; }
+    .result-dialog h2 { font-size: 32px; }
+    .result-actions { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div><div class="eyebrow">A city-ownership game / prototype 0.1</div><h1>City of <span>Fortune</span></h1></div>
+    <div class="edition">NIGHT SHIFT EDITION<br>THE CITY IS UP FOR GRABS<br><button class="help-btn" id="openTutorial" type="button">? PLAY TUTORIAL</button></div>
+  </header>
+  <div class="status-line"><div id="turnStatus" aria-live="polite">YOUR MOVE — roll to claim a block.</div><div class="objective">Win condition: control 3 complete districts.</div></div>
+  <main class="layout">
+    <section class="board-wrap" aria-label="City property map">
+      <div class="board" id="board"></div>
+    </section>
+    <aside class="side" aria-label="Game controls and information">
+      <section class="panel guide-card" id="tutorialCoach" aria-live="polite" hidden>
+        <div class="guide-count" id="guideCount"></div>
+        <h2 id="guideTitle"></h2>
+        <p class="guide-body" id="guideBody"></p>
+        <div class="guide-tip" id="guideTip"></div>
+        <div class="guide-controls"><button class="guide-action" id="guideAction" type="button"></button><button class="guide-skip" id="guideSkip" type="button">Skip practice</button></div>
+      </section>
+      <section class="panel" id="movePanel">
+        <div class="panel-heading"><h2>Make a move</h2><span class="label">Risk / reward</span></div>
+        <div class="turn-actions"><button class="btn primary" id="rollBtn">Roll &amp; move<small>Move through the city</small></button><button class="btn" id="rivalBtn">Send the Vipers<small>End your turn</small></button></div>
+        <div class="property-info" id="propertyInfo" aria-live="polite"></div>
+        <div class="actions"><button class="btn" id="buyBtn">Buy property</button><button class="btn" id="upgradeBtn">Upgrade</button></div>
+        <div class="toast" id="toast" aria-live="polite"></div>
+        <div class="panel-heading" style="margin:15px 0 8px"><span class="label">Underworld jobs</span><span class="label" id="jobState">1 available</span></div>
+        <div class="job-list">
+          <button class="job-btn" id="job0" data-job="0"><span>Boost a delivery van</span><span>+$150 / +1 heat</span></button>
+          <button class="job-btn" data-job="1"><span>Lift a rival’s ledger</span><span>+$220 / +2 heat</span></button>
+          <button class="job-btn" data-job="2"><span>Rig the district auction</span><span>+$300 / +3 heat</span></button>
+        </div>
+      </section>
+      <section class="panel" id="streetLedger">
+        <div class="panel-heading"><h2>Street Ledger</h2><span class="label">Round <span id="round">1</span></span></div>
+        <div class="cash-grid">
+          <div class="cash-card player"><span class="label">Your bankroll</span><span class="amount" id="playerCash">$1,000</span></div>
+          <div class="cash-card rival"><span class="label">Vipers crew</span><span class="amount" id="rivalCash">$1,000</span></div>
+        </div>
+        <div class="heat-row"><span>Your heat</span><span class="heat-dots" id="playerHeat">○ ○ ○ ○ ○</span></div>
+        <div class="heat-row" style="padding-top:4px"><span>Vipers' heat</span><span class="heat-dots" id="rivalHeat">○ ○ ○ ○ ○</span></div>
+      </section>
+      <section class="panel">
+        <div class="panel-heading"><h2>City wire</h2><span class="label">Recent moves</span></div>
+        <div class="log" id="log" aria-live="polite"></div>
+      </section>
+    </aside>
+  </main>
+  <div class="footer-note">Prototype: roll → claim → hustle → survive the rival turn. Progress persists while the server is running.</div>
+</div>
+<dialog class="result-dialog" id="resultDialog" aria-labelledby="resultTitle" aria-describedby="resultBody">
+  <div class="result-kicker" id="resultKicker">City secured</div>
+  <h2 id="resultTitle">You own the night.</h2>
+  <p class="result-body" id="resultBody"></p>
+  <div class="result-stats">
+    <div class="result-stat"><span class="label">Rounds</span><strong id="resultRound"></strong></div>
+    <div class="result-stat"><span class="label" id="resultCashLabel">Your bankroll</span><strong id="resultCash"></strong></div>
+    <div class="result-stat"><span class="label">Districts</span><strong id="resultDistricts"></strong></div>
+  </div>
+  <div class="result-actions">
+    <button class="btn primary" id="newGameBtn" type="button">Play again<small>Start with a fresh city</small></button>
+    <form method="dialog"><button class="btn" type="submit">View final board<small>Inspect the finished city</small></button></form>
+  </div>
+</dialog>
+<script src="engine.js"></script>
+<script src="tutorial.js"></script>
+<script>
+(() => {
+  const { DISTRICTS } = window.CityEngine;
+  const { GUIDE_COPY, createGuideState, advanceGuide } = window.CityTutorial;
+  let game = null;
+  const locations = [[1,1],[1,2],[1,3],[1,4],[2,4],[3,4],[4,4],[4,3],[4,2],[4,1],[3,1],[2,1]];
+  const board = document.getElementById('board');
+  const propertyInfo = document.getElementById('propertyInfo');
+  const toast = document.getElementById('toast');
+  let selectedId = 0;
+  let hasRolled = false;
+  let finished = false;
+  let outcome = null;
+  let busy = true;
+  const tutorialStorageKey = 'cityFortuneGuidedPracticeSeen';
+  function tutorialWasSeen() {
+    try { return localStorage.getItem(tutorialStorageKey) === 'true'; }
+    catch { return false; }
+  }
+  function rememberTutorial() {
+    try { localStorage.setItem(tutorialStorageKey, 'true'); }
+    catch { /* Guided mode still works when storage is unavailable. */ }
+  }
+  let tutorialState = createGuideState(tutorialWasSeen());
+
+  async function postApi(path, body = {}) {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+    return data;
+  }
+  async function getApi(path) {
+    const response = await fetch(path);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+    return data;
+  }
+  async function performAction(action) {
+    if (busy || !game) return;
+    busy = true;
+    render();
+    try {
+      await action();
+    } catch (error) {
+      announce(`Rust backend: ${error.message}`);
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+  function showBackendError(error) {
+    document.getElementById('turnStatus').textContent = 'RUST BACKEND NOT RUNNING';
+    const card = document.getElementById('tutorialCoach');
+    card.hidden = false;
+    document.getElementById('guideCount').textContent = 'SERVER CONNECTION';
+    document.getElementById('guideTitle').textContent = 'Start the Rust game server.';
+    document.getElementById('guideBody').textContent = error.message;
+    document.getElementById('guideTip').textContent = 'In the project folder, run: cargo run';
+    document.getElementById('guideAction').hidden = true;
+    document.getElementById('guideSkip').hidden = true;
+  }
+
+  function ownersCount(playerId) {
+    return DISTRICTS.filter(group => group.properties.every(id => game.properties[id].owner === playerId)).length;
+  }
+  function formatCash(value) { return '$' + value.toLocaleString('en-US'); }
+  function buildBoard() {
+    board.innerHTML = '';
+    game.properties.forEach(property => {
+      const district = DISTRICTS.find(item => item.name === property.district);
+      const [row, col] = locations[property.id];
+      const tile = document.createElement('button');
+      tile.className = 'tile';
+      tile.type = 'button';
+      tile.disabled = busy || tutorialState.phase !== 'off';
+      tile.style.gridRow = row;
+      tile.style.gridColumn = col;
+      tile.dataset.id = property.id;
+      tile.setAttribute('aria-label', `${property.name}, ${property.district}, ${property.owner ? 'owned by ' + game.players[property.owner].name : 'unowned'}, price ${property.price}`);
+      const playerHere = game.players.player.position === property.id;
+      const rivalHere = game.players.rival.position === property.id;
+      tile.classList.toggle('current', playerHere || rivalHere);
+      tile.classList.toggle('rival-here', rivalHere && !playerHere);
+      tile.classList.toggle('selected', selectedId === property.id);
+      const ownerLabel = property.owner === 'player' ? 'YOUR BLOCK' : property.owner === 'rival' ? 'VIPERS' : 'FOR SALE';
+      const ownerClass = property.owner === 'rival' ? 'owner rival' : 'owner';
+      const tokens = `${playerHere ? '<span class="token" title="You"></span>' : ''}${rivalHere ? '<span class="token rival" title="Vipers"></span>' : ''}`;
+      tile.innerHTML = `<span class="district-mark" style="background:${district.color}"></span><span class="district-tag">${district.name}</span><span class="tile-name">${property.name}</span><span class="tile-meta"><span>${formatCash(property.price)}</span><span class="${ownerClass}">${ownerLabel}</span></span><span class="tokens">${tokens}</span>`;
+      tile.addEventListener('click', () => { selectedId = property.id; render(); });
+      board.appendChild(tile);
+    });
+    const center = document.createElement('div');
+    center.className = 'board-center';
+    center.innerHTML = `<div class="center-top"><div><div class="eyebrow">Own the night</div><div class="center-title">The whole city<br>is <em>in play.</em></div></div><div class="round-stamp">ROUND<br>${String(game.turn).padStart(2,'0')}</div></div><div class="district-legend">${DISTRICTS.map(d => `<div class="legend-row"><span class="legend-dot" style="background:${d.color}"></span>${d.name}</div>`).join('')}</div><div class="center-foot">Complete a district to raise every rent by 50%.<br>Use jobs for cash. Heat makes the next sweep hurt.</div>`;
+    board.appendChild(center);
+  }
+  function renderInfo() {
+    const property = game.properties[selectedId];
+    const district = DISTRICTS.find(item => item.name === property.district);
+    const owner = property.owner ? game.players[property.owner].name : 'Unclaimed';
+    const rent = property.rent * (property.level ? 1 + property.level * .75 : 1);
+    propertyInfo.innerHTML = `<div class="district-tag" style="color:${district.color}">${district.name} · ${owner}</div><div class="property-title">${property.name}</div><div class="property-copy">Buy ${formatCash(property.price)} · base rent ${formatCash(Math.round(rent))}${property.level ? ` · level ${property.level}` : ''}. ${property.id === game.players.player.position ? 'You are here.' : 'Click the property you land on to take action.'}</div>`;
+    const guided = tutorialState.phase !== 'off';
+    const canBuy = property.id === game.players.player.position && !property.owner && hasRolled && !finished;
+    const canUpgrade = property.owner === 'player' && ownersCount('player') > 0 && district.properties.every(id => game.properties[id].owner === 'player') && property.level < 2 && !finished;
+    document.getElementById('buyBtn').disabled = busy || !canBuy || game.players.player.cash < property.price || (guided && tutorialState.phase !== 'buy');
+    document.getElementById('buyBtn').innerHTML = `Buy property<small>${formatCash(property.price)}</small>`;
+    document.getElementById('upgradeBtn').disabled = busy || !canUpgrade || game.players.player.cash < Math.round(property.price * .45) || guided;
+    document.getElementById('upgradeBtn').innerHTML = `Upgrade<small>${formatCash(Math.round(property.price * .45))} · rent up</small>`;
+  }
+  function renderLog() {
+    document.getElementById('log').innerHTML = game.log.slice(0, 7).map(entry => `<div class="log-entry">${entry}</div>`).join('');
+  }
+  function renderGuide() {
+    const copy = GUIDE_COPY[tutorialState.phase];
+    const card = document.getElementById('tutorialCoach');
+    card.hidden = !copy;
+    document.querySelectorAll('.guide-target').forEach(element => element.classList.remove('guide-target'));
+    if (!copy) return;
+    document.getElementById('guideCount').textContent = copy.count;
+    document.getElementById('guideTitle').textContent = copy.title;
+    document.getElementById('guideBody').textContent = copy.body;
+    document.getElementById('guideTip').textContent = copy.tip;
+    const action = document.getElementById('guideAction');
+    action.hidden = !copy.button;
+    if (copy.button) action.textContent = copy.button;
+    document.getElementById('guideSkip').hidden = tutorialState.phase === 'complete';
+    if (copy.target) document.getElementById(copy.target).classList.add('guide-target');
+  }
+  function updateGuide(state, focusTarget = true) {
+    tutorialState = state;
+    if (state.phase === 'off' || state.phase === 'complete') rememberTutorial();
+    render();
+    const targetId = GUIDE_COPY[state.phase]?.target;
+    if (focusTarget && targetId) {
+      const target = document.getElementById(targetId);
+      const guideCard = document.getElementById('tutorialCoach');
+      const cardHeight = guideCard.getBoundingClientRect().height;
+      const targetHeight = target.getBoundingClientRect().height;
+      const desiredTop = Math.min(cardHeight + 18, window.innerHeight - targetHeight - 12);
+      const scrollTop = target.getBoundingClientRect().top + window.scrollY - Math.max(70, desiredTop);
+      window.scrollTo({ top: Math.max(0, scrollTop), behavior: 'instant' });
+      target.focus({ preventScroll: true });
+    }
+  }
+  async function resetGame() {
+    game = await postApi('/api/reset');
+    selectedId = game.players.player.position;
+    hasRolled = false;
+    finished = false;
+    outcome = null;
+    const resultDialog = document.getElementById('resultDialog');
+    if (resultDialog.open) resultDialog.close();
+  }
+  function heatDots(heat) { return Array.from({length: 5}, (_, index) => index < Math.min(heat, 5) ? '●' : '○').join(' '); }
+  function render() {
+    buildBoard();
+    renderInfo();
+    renderLog();
+    document.getElementById('playerCash').textContent = formatCash(game.players.player.cash);
+    document.getElementById('rivalCash').textContent = formatCash(game.players.rival.cash);
+    document.getElementById('playerHeat').textContent = heatDots(game.players.player.heat);
+    document.getElementById('rivalHeat').textContent = heatDots(game.players.rival.heat);
+    document.getElementById('round').textContent = game.turn;
+    document.getElementById('jobState').textContent = game.jobsUsed ? 'used this round' : '1 available';
+    const guided = tutorialState.phase !== 'off';
+    document.getElementById('rollBtn').disabled = busy || hasRolled || finished || (guided && tutorialState.phase !== 'roll');
+    document.getElementById('rivalBtn').disabled = busy || !hasRolled || finished || (guided && tutorialState.phase !== 'rival');
+    document.querySelectorAll('.job-btn').forEach(button => {
+      button.disabled = busy || game.jobsUsed || finished || (guided && tutorialState.phase !== 'job') || (guided && button.dataset.job !== '0');
+    });
+    document.getElementById('guideAction').disabled = busy;
+    document.getElementById('guideSkip').disabled = busy;
+    document.getElementById('turnStatus').textContent = outcome === 'player' ? 'DISTRICT KING — YOU OWN THE CITY.' : outcome === 'rival' ? 'CITY LOST — THE VIPERS OWN THE NIGHT.' : guided ? 'GUIDED PRACTICE — follow the highlighted action.' : hasRolled ? 'YOUR MOVE — buy, hustle, or send the Vipers.' : 'YOUR MOVE — roll to claim a block.';
+    renderGuide();
+  }
+  function announce(text) { toast.textContent = text; window.setTimeout(() => { if (toast.textContent === text) toast.textContent = ''; }, 2800); }
+  function showResult() {
+    const won = outcome === 'player';
+    const districts = ownersCount(outcome);
+    const dialog = document.getElementById('resultDialog');
+    dialog.classList.toggle('defeat', !won);
+    document.getElementById('resultKicker').textContent = won ? 'City secured · You win' : 'City lost';
+    document.getElementById('resultTitle').textContent = won ? 'You own the night.' : 'The Vipers own the night.';
+    document.getElementById('resultBody').textContent = won
+      ? `You control ${districts} complete districts. Every deal, hustle, and takeover has paid off—Port Fortune is yours.`
+      : `The Vipers control ${districts} complete districts and have taken the city. Start a new game to challenge them again.`;
+    document.getElementById('resultRound').textContent = game.turn;
+    document.getElementById('resultCashLabel').textContent = won ? 'Your bankroll' : 'Vipers bankroll';
+    document.getElementById('resultCash').textContent = formatCash(game.players[outcome].cash);
+    document.getElementById('resultDistricts').textContent = `${districts} / ${DISTRICTS.length}`;
+    if (!dialog.open) dialog.showModal();
+  }
+  function checkWin() {
+    if (finished) return;
+    if (ownersCount('player') >= 3) outcome = 'player';
+    else if (ownersCount('rival') >= 3) outcome = 'rival';
+    else return;
+    finished = true;
+    if (outcome === 'player') {
+      game.log.unshift('You control three complete districts. The city answers to you.');
+      announce('Three districts secured. You run this town.');
+    } else {
+      game.log.unshift('The Vipers control three complete districts. The city is theirs.');
+    }
+    showResult();
+  }
+  document.getElementById('rollBtn').addEventListener('click', () => performAction(async () => {
+    const tutorialMove = tutorialState.phase === 'roll';
+    const response = await postApi('/api/roll', { tutorial: tutorialMove });
+    game = response.state;
+    selectedId = game.players.player.position;
+    hasRolled = true;
+    const property = game.properties[selectedId];
+    if (property.owner === 'rival') announce(`You rolled ${response.roll} and paid ${formatCash(response.rent)} rent at ${property.name}.`);
+    else if (!property.owner) announce(`You rolled ${response.roll} and landed on ${property.name}. Buy it or walk away.`);
+    else announce(`You rolled ${response.roll} and landed on your own block.`);
+    checkWin();
+    if (tutorialMove) updateGuide(advanceGuide(tutorialState, 'move'));
+    else render();
+  }));
+  document.getElementById('buyBtn').addEventListener('click', () => performAction(async () => {
+    const result = await postApi('/api/buy', { propertyId: selectedId });
+    game = result.state;
+    announce(result.message);
+    checkWin();
+    if (tutorialState.phase === 'buy' && result.ok) updateGuide(advanceGuide(tutorialState, 'buy'));
+    else render();
+  }));
+  document.getElementById('upgradeBtn').addEventListener('click', () => performAction(async () => {
+    const result = await postApi('/api/upgrade', { propertyId: selectedId });
+    game = result.state;
+    announce(result.message);
+    render();
+  }));
+  document.querySelectorAll('.job-btn').forEach(button => button.addEventListener('click', () => performAction(async () => {
+    const result = await postApi('/api/job', { jobIndex: Number(button.dataset.job) });
+    game = result.state;
+    announce(result.message);
+    if (tutorialState.phase === 'job' && result.ok) updateGuide(advanceGuide(tutorialState, 'job'));
+    else render();
+  })));
+  document.getElementById('rivalBtn').addEventListener('click', () => performAction(async () => {
+    const result = await postApi('/api/end-turn');
+    game = result.state;
+    selectedId = game.players.player.position;
+    hasRolled = false;
+    announce(`Vipers rolled ${result.roll}; they landed on ${game.properties[game.players.rival.position].name}${result.rent ? ` and paid ${formatCash(result.rent)} rent` : ''}.`);
+    checkWin();
+    if (tutorialState.phase === 'rival') updateGuide(advanceGuide(tutorialState, 'rival'));
+    else render();
+  }));
+  document.getElementById('openTutorial').addEventListener('click', () => {
+    if (busy) return;
+    tutorialState = createGuideState(false);
+    updateGuide(tutorialState, false);
+  });
+  document.getElementById('guideAction').addEventListener('click', () => performAction(async () => {
+    if (tutorialState.phase === 'intro') {
+      await resetGame();
+      updateGuide(advanceGuide(tutorialState, 'start'));
+    } else if (tutorialState.phase === 'complete') {
+      updateGuide(advanceGuide(tutorialState, 'continue'), false);
+    }
+  }));
+  document.getElementById('guideSkip').addEventListener('click', () => {
+    if (!busy) updateGuide(advanceGuide(tutorialState, 'skip'), false);
+  });
+  document.getElementById('newGameBtn').addEventListener('click', () => performAction(async () => {
+    await resetGame();
+    tutorialState = createGuideState(true);
+    announce('A fresh city is waiting. Make your first move.');
+    render();
+  }));
+  async function boot() {
+    try {
+      await getApi('/api/health');
+      game = await getApi('/api/state');
+      selectedId = game.players.player.position;
+      busy = false;
+      checkWin();
+      render();
+    } catch (error) {
+      busy = false;
+      showBackendError(error);
+    }
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
